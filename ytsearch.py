@@ -14,11 +14,14 @@ Examples:
     uv run ytsearch.py "https://youtu.be/abc123" --json "reverse engineer"
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import re
 import sys
-from youtube_transcript_api import YouTubeTranscriptApi
+from collections.abc import Sequence
+from typing import Any
 
 
 def extract_video_id(url: str) -> str:
@@ -45,13 +48,17 @@ def yt_url(video_id: str, seconds: float) -> str:
     return f"https://www.youtube.com/watch?v={video_id}&t={int(seconds)}s"
 
 
-def get_transcript(video_id: str) -> list[dict]:
+def get_transcript(video_id: str) -> list[dict[str, Any]]:
+    from youtube_transcript_api import YouTubeTranscriptApi
+
     ytt_api = YouTubeTranscriptApi()
     transcript = ytt_api.fetch(video_id, languages=["en"])
     return [{"text": s.text, "start": s.start, "duration": s.duration} for s in transcript.snippets]
 
 
-def build_clusters(segments: list[dict], terms: list[str], context_sec: float) -> tuple[list[int], list[tuple]]:
+def build_clusters(
+    segments: list[dict[str, Any]], terms: list[str], context_sec: float
+) -> tuple[list[int], list[tuple[float, float]]]:
     terms_lower = [t.lower() for t in terms]
     matches = []
     for i, seg in enumerate(segments):
@@ -77,7 +84,9 @@ def build_clusters(segments: list[dict], terms: list[str], context_sec: float) -
     return matches, clusters
 
 
-def search_transcript_json(video_id: str, segments: list[dict], terms: list[str], context_sec: float):
+def search_transcript_json(
+    video_id: str, segments: list[dict[str, Any]], terms: list[str], context_sec: float
+) -> str:
     matches, clusters = build_clusters(segments, terms, context_sec)
     terms_lower = [t.lower() for t in terms]
 
@@ -113,7 +122,9 @@ def search_transcript_json(video_id: str, segments: list[dict], terms: list[str]
     }, indent=2)
 
 
-def search_transcript(video_id: str, segments: list[dict], terms: list[str], context_sec: float):
+def search_transcript(
+    video_id: str, segments: list[dict[str, Any]], terms: list[str], context_sec: float
+) -> None:
     matches, clusters = build_clusters(segments, terms, context_sec)
     terms_lower = [t.lower() for t in terms]
 
@@ -138,7 +149,7 @@ def search_transcript(video_id: str, segments: list[dict], terms: list[str], con
         print()
 
 
-def dump_transcript(segments: list[dict], as_json: bool = False):
+def dump_transcript(segments: list[dict[str, Any]], as_json: bool = False) -> None:
     if as_json:
         out = [{"timestamp": fmt_ts(s["start"]), "start": round(s["start"], 2), "text": s["text"]} for s in segments]
         print(json.dumps(out, indent=2))
@@ -147,19 +158,28 @@ def dump_transcript(segments: list[dict], as_json: bool = False):
             print(f"[{fmt_ts(seg['start'])}] {seg['text']}")
 
 
-def main():
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Search YouTube video transcripts. No download, no API key.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Pulls captions directly from YouTube's caption endpoint over HTTP.\nNo audio/video download. No API key. No whisper. Just text.",
     )
-    parser.add_argument("url", help="YouTube URL or video ID")
+    parser.add_argument("url", nargs="?", help="YouTube URL or video ID")
     parser.add_argument("terms", nargs="*", help="Search terms (if empty, dumps full transcript)")
     parser.add_argument("-c", "--context", type=float, default=15.0,
                         help="Context window in seconds around matches (default: 15)")
     parser.add_argument("--json", action="store_true",
                         help="Output as JSON (for piping to other tools or agents)")
-    args = parser.parse_args()
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if not args.url:
+        parser.print_help()
+        return 0
 
     video_id = extract_video_id(args.url)
     segments = get_transcript(video_id)
@@ -171,6 +191,8 @@ def main():
     else:
         search_transcript(video_id, segments, args.terms, args.context)
 
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

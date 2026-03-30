@@ -7,8 +7,11 @@ Pulls captions directly from YouTube's endpoint over HTTP. Instant results with 
 ## Install
 
 ```bash
-# with uv (recommended)
-uvx --from git+https://github.com/infatoshi/ytsearch ytsearch
+# install the tool with uv
+uv tool install --from git+https://github.com/infatoshi/ytsearch ytsearch
+
+# or run it once with uvx
+uvx --from git+https://github.com/infatoshi/ytsearch ytsearch --help
 
 # or clone and run
 git clone https://github.com/infatoshi/ytsearch.git
